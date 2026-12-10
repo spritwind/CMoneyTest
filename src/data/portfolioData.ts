@@ -1,13 +1,14 @@
-// 《籌碼 K 線｜AI 聰明錢護盤雷達》核心台股承諾層模擬資料庫
-// 所有價格、法人/ETF 推估成本與隔日沖分點成本均為高逼真模擬資料，供互動原型驗證產品假設使用。
+// 《籌碼 K 線｜AI 聰明錢護盤雷達》核心台股承諾層模擬資料庫（升級版：完整 4 類分點陣營 + 五層成本座標尺 + 成交日期反推）
+
+export type BranchCamp = 'daytrader' | 'swing' | 'foreign_branch' | 'retail_margin';
 
 export interface FlowSource {
   id: string;
   name: string;
   subLabel: string;
-  category: 'inst' | 'etf' | 'daytrader';
+  category: 'inst' | 'etf' | BranchCamp;
   position: 'top' | 'bottom';
-  totalNetYi: number; // 億元（或分點當日淨買超億元）
+  totalNetYi: number; // 億元
   badge?: string;
 }
 
@@ -20,69 +21,157 @@ export interface StockFlowLink {
   note: string;
 }
 
+export interface DatePricePreset {
+  dateLabel: string; // e.g. '11/12'
+  price: number;
+  tag?: string;
+}
+
 export interface HoldingItem {
   code: string;
   name: string;
   broker: '元大' | '富邦' | '國泰';
   sector: string;
-  isAiChain: boolean; // 是否屬 AI 伺服器 / 半導體高連動供應鏈
+  isAiChain: boolean;
   beta: number;
   lots: number; // 持有張數 (1張 = 1000股)
   price: number; // 今日收盤價
   changePct: number; // 今日漲跌幅 %
   userCost: number | null; // 用戶均價 (null = 尚未填寫，展現漸進揭露！)
-  // 四大市場成本基準（皆標註估算口徑，防考官挑刺）
+  recentDates: DatePricePreset[]; // 選成交日期自動反推均價
+  // 五層成本座標尺之 4 大聰明錢基準（另加用戶自身成本為第 5 層）
   costs: {
-    dayTraderAvg: number; // 今日隔日沖主力分點推估均價
-    etfAvg: number; // 近 20 日主/被動 ETF 推估均價
-    instAvg: number; // 外資/投信近 60 日買超加權推估均價
-    retailAvg: number; // 散戶融資近 60 日推估均價
+    swingAvg: number; // 🟢 波段高手分點近 20-60 日推估均價
+    etfAvg: number; // 🟣 主/被動 ETF & 投信近 60 日推估均價
+    instAvg: number; // 🔵 外資分點近 20 日買超推估均價
+    dayTraderAvg: number; // 🔴 今日隔日沖分點買超加權均價
+    retailAvg: number; // 散戶融資近 60 日推估均價（輔助對照）
   };
-  // 隔日沖風險維度
-  dayTraderRatioPct: number; // 今日主力買超中隔日沖分點佔比 %
-  dayTraderLots: number; // 隔日沖淨買超張數
-  dayTraderDumpZone: [number, number]; // 明日開高獲利了結警戒價區
+  // 分點狙擊陣營指標
+  dayTraderRatioPct: number;
+  dayTraderLots: number;
+  dayTraderDumpZone: [number, number];
   dayTraderHistory: {
     samples: number;
-    pullbackProb: number; // 次日開高走低歷史機率 %
+    pullbackProb: number;
     avgNextDayPct: string;
   };
+  swingWinRatePct: number; // 波段高手分點近季隔 5 日勝率 %
+  swingStreakDays: number; // 連續建倉天數（正=連買, 負=連賣）
+  marginDeltaLots: number; // 散戶融資近 5 日增減張數
   // 社群情緒與警示
   alertLevel: 'red' | 'yellow' | 'green';
   alertTitle: string;
   alertSummary: string;
-  forumBuzzMultiple: number; // 股市爆料同學會討論熱度倍數
-  forumBullPct: number; // 同學會看多比例 %
+  forumBuzzMultiple: number;
+  forumBullPct: number;
   supportPrice: number;
   resistancePrice: number;
   // 維度一：三大法人 + 主/被動式 ETF 資金流連線
   instEtfFlows: StockFlowLink[];
-  // 維度二：隔日沖主力分點進出連線
-  dayTraderFlows: StockFlowLink[];
+  // 維度二：分點狙擊 4 大陣營連線
+  branchFlows: Record<BranchCamp, StockFlowLink[]>;
 }
 
 export const INST_ETF_SOURCES: FlowSource[] = [
-  // 上方：三大法人
   { id: 'foreign', name: '外資', subLabel: '三大法人', category: 'inst', position: 'top', totalNetYi: -186.4 },
   { id: 'trust', name: '投信', subLabel: '連買護盤', category: 'inst', position: 'top', totalNetYi: +42.8 },
   { id: 'dealer', name: '自營商', subLabel: '避險調節', category: 'inst', position: 'top', totalNetYi: -19.2 },
-  // 下方：2026 台灣主/被動式 ETF 資金流
   { id: '00981A', name: '主動統一台股', subLabel: '00981A 規模#1', category: 'etf', position: 'bottom', totalNetYi: -12.1, badge: '主動' },
   { id: '00406A', name: '主動中信收益', subLabel: '00406A 規模#2', category: 'etf', position: 'bottom', totalNetYi: +17.3, badge: '主動' },
   { id: '00988A', name: '主動統一全球', subLabel: '00988A 月#1', category: 'etf', position: 'bottom', totalNetYi: +6.8, badge: '主動' },
   { id: 'passive_etf', name: '被動高息換股', subLabel: '0056/00940等', category: 'etf', position: 'bottom', totalNetYi: +9.4, badge: '被動' },
 ];
 
-export const DAYTRADER_SOURCES: FlowSource[] = [
-  // 上方：外資/美系隔日沖分點
-  { id: 'kgi_tp', name: '凱基-台北', subLabel: '隔日沖一哥', category: 'daytrader', position: 'top', totalNetYi: +8.9, badge: '高頻' },
-  { id: 'fubon_jg', name: '富邦-建國', subLabel: '拉尾盤主力', category: 'daytrader', position: 'top', totalNetYi: +5.4, badge: '隔日沖' },
-  { id: 'jpm', name: '摩根大通', subLabel: '美系短沖', category: 'daytrader', position: 'top', totalNetYi: -4.2, badge: '外資沖' },
-  // 下方：本土鎖漲停/短線隔日沖分點
-  { id: 'yuanta_tc', name: '元大-土城永寧', subLabel: '隔日倒貨王', category: 'daytrader', position: 'bottom', totalNetYi: +4.6, badge: '隔日沖' },
-  { id: 'capital_da', name: '群益-大安', subLabel: '波段短沖', category: 'daytrader', position: 'bottom', totalNetYi: +3.1, badge: '短沖' },
-  { id: 'merrill', name: '美林證券', subLabel: '高頻程式單', category: 'daytrader', position: 'bottom', totalNetYi: -6.3, badge: '程式沖' },
-];
+export const BRANCH_CAMP_META: Record<
+  BranchCamp,
+  {
+    label: string;
+    shortLabel: string;
+    dotColor: string;
+    accentText: string;
+    activePill: string;
+    summaryTitle: string;
+    summaryDetail: string;
+    beamColorIn: string;
+  }
+> = {
+  daytrader: {
+    label: '🔴 隔日沖分點',
+    shortLabel: '隔日沖',
+    dotColor: 'bg-rose-500',
+    accentText: 'text-amber-300',
+    activePill: 'border-rose-500/60 bg-rose-500/20 text-rose-200',
+    summaryTitle: '凱基-台北、富邦-建國、元大-土城永寧',
+    summaryDetail: '緯創今日買超佔比 64%・當日加權均價 119.5 元・過去 18 次同型結構隔日開高走低機率 72%',
+    beamColorIn: '#f59e0b',
+  },
+  swing: {
+    label: '🟢 波段高手分點',
+    shortLabel: '波段高手',
+    dotColor: 'bg-emerald-400',
+    accentText: 'text-emerald-300',
+    activePill: 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200',
+    summaryTitle: '凱基-松山、統一-敦南、兆豐-中壢（近季隔 5 日勝率 61%）',
+    summaryDetail: '連 4 日共同建倉台積電與緯創低檔・緯創推估波段均價 108.2 元（具備明顯成本優勢）',
+    beamColorIn: '#34d399',
+  },
+  foreign_branch: {
+    label: '🔵 外資分點',
+    shortLabel: '外資分點',
+    dotColor: 'bg-sky-400',
+    accentText: 'text-sky-300',
+    activePill: 'border-sky-500/60 bg-sky-500/20 text-sky-200',
+    summaryTitle: '摩根士丹利、高盛、瑞銀（近 20 日波段資金）',
+    summaryDetail: '緯創近 20 日買超推估均價 111.0 元；廣達連 3 日高盛與大摩逢高減碼',
+    beamColorIn: '#38bdf8',
+  },
+  retail_margin: {
+    label: '🟣 散戶融資',
+    shortLabel: '散戶融資',
+    dotColor: 'bg-violet-400',
+    accentText: 'text-violet-300',
+    activePill: 'border-violet-500/60 bg-violet-500/20 text-violet-200',
+    summaryTitle: '網路散戶主要融資券商（近 5 日融資增減追蹤）',
+    summaryDetail: '緯創與廣達近 5 日融資急增、推估散戶均價高懸 123–290 區間，籌碼趨於凌亂',
+    beamColorIn: '#a78bfa',
+  },
+};
+
+export const BRANCH_CAMP_SOURCES: Record<BranchCamp, FlowSource[]> = {
+  daytrader: [
+    { id: 'kgi_tp', name: '凱基-台北', subLabel: '隔日沖一哥', category: 'daytrader', position: 'top', totalNetYi: +8.9, badge: '隔日沖' },
+    { id: 'fubon_jg', name: '富邦-建國', subLabel: '拉尾盤主力', category: 'daytrader', position: 'top', totalNetYi: +5.4, badge: '隔日沖' },
+    { id: 'jpm', name: '摩根大通', subLabel: '美系短沖', category: 'daytrader', position: 'top', totalNetYi: -4.2, badge: '外資沖' },
+    { id: 'yuanta_tc', name: '元大-土城永寧', subLabel: '隔日倒貨王', category: 'daytrader', position: 'bottom', totalNetYi: +4.6, badge: '隔日沖' },
+    { id: 'capital_da', name: '群益-大安', subLabel: '波段短沖', category: 'daytrader', position: 'bottom', totalNetYi: +3.1, badge: '短沖' },
+    { id: 'merrill', name: '美林證券', subLabel: '高頻程式單', category: 'daytrader', position: 'bottom', totalNetYi: -6.3, badge: '程式沖' },
+  ],
+  swing: [
+    { id: 'kgi_ss', name: '凱基-松山', subLabel: '隔5日勝率64%', category: 'swing', position: 'top', totalNetYi: +6.4, badge: '高手' },
+    { id: 'uni_dn', name: '統一-敦南', subLabel: '隔5日勝率61%', category: 'swing', position: 'top', totalNetYi: +4.8, badge: '高手' },
+    { id: 'mega_zl', name: '兆豐-中壢', subLabel: '波段地緣分點', category: 'swing', position: 'top', totalNetYi: +3.2, badge: '地緣' },
+    { id: 'ctbc_tp', name: '中國信託-台北', subLabel: '長線大戶', category: 'swing', position: 'bottom', totalNetYi: +5.1, badge: '波段' },
+    { id: 'esun_hc', name: '玉山-新竹', subLabel: '竹科實戶', category: 'swing', position: 'bottom', totalNetYi: +3.9, badge: '地緣' },
+    { id: 'sinopac_ty', name: '永豐金-桃園', subLabel: '波段獲利點', category: 'swing', position: 'bottom', totalNetYi: -2.4, badge: '調節' },
+  ],
+  foreign_branch: [
+    { id: 'ms', name: '摩根士丹利', subLabel: '大摩外資', category: 'foreign_branch', position: 'top', totalNetYi: -14.2, badge: '外資' },
+    { id: 'gs', name: '高盛證券', subLabel: '美系投行', category: 'foreign_branch', position: 'top', totalNetYi: -9.8, badge: '外資' },
+    { id: 'ubs', name: '瑞士銀行', subLabel: '歐系長線', category: 'foreign_branch', position: 'top', totalNetYi: +7.6, badge: '長線' },
+    { id: 'citi', name: '花旗環球', subLabel: '科技權值單', category: 'foreign_branch', position: 'bottom', totalNetYi: +4.2, badge: '外資' },
+    { id: 'hsbc', name: '香港匯豐', subLabel: '被動配置', category: 'foreign_branch', position: 'bottom', totalNetYi: -5.1, badge: '調節' },
+    { id: 'nomura', name: '野村證券', subLabel: '日系資金', category: 'foreign_branch', position: 'bottom', totalNetYi: +2.8, badge: '外資' },
+  ],
+  retail_margin: [
+    { id: 'yuanta_hq', name: '元大-營業部', subLabel: '散戶融資大宗', category: 'retail_margin', position: 'top', totalNetYi: +7.4, badge: '融資增' },
+    { id: 'cathay_net', name: '國泰-綜合', subLabel: 'App年輕散戶', category: 'retail_margin', position: 'top', totalNetYi: +5.9, badge: '融資增' },
+    { id: 'fubon_net', name: '富邦-數位', subLabel: '存股/當沖', category: 'retail_margin', position: 'top', totalNetYi: +4.1, badge: '追價' },
+    { id: 'sino_net', name: '永豐金-大戶投', subLabel: '定期定額族', category: 'retail_margin', position: 'bottom', totalNetYi: +3.6, badge: '零股增' },
+    { id: 'kgi_net', name: '凱基-數位', subLabel: '融資追高單', category: 'retail_margin', position: 'bottom', totalNetYi: +2.9, badge: '融資增' },
+    { id: 'capital_net', name: '群益-網路', subLabel: '短線散戶', category: 'retail_margin', position: 'bottom', totalNetYi: -1.8, badge: '停損' },
+  ],
+};
 
 export const INITIAL_HOLDINGS: HoldingItem[] = [
   {
@@ -93,41 +182,65 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     isAiChain: true,
     beta: 1.78,
     lots: 3,
-    price: 105.5,
-    changePct: 2.43,
-    userCost: 117.0, // 未實現 -9.8%
+    price: 120.0,
+    changePct: 2.13,
+    userCost: 132.5, // 未實現 -9.4%（拉動滑桿或語音 115 即可看見紅→黃→綠即時切換！）
+    recentDates: [
+      { dateLabel: '11/12', price: 106.5, tag: '低檔區' },
+      { dateLabel: '11/25', price: 112.0, tag: '外資區' },
+      { dateLabel: '12/03', price: 118.5, tag: '拉抬區' },
+      { dateLabel: '昨日 12/09', price: 121.0, tag: '近高點' },
+    ],
     costs: {
-      dayTraderAvg: 104.8,
-      etfAvg: 109.2,
-      instAvg: 111.5,
-      retailAvg: 116.4,
+      swingAvg: 108.2,
+      etfAvg: 109.8,
+      instAvg: 111.0,
+      dayTraderAvg: 119.5,
+      retailAvg: 124.2,
     },
     dayTraderRatioPct: 64,
     dayTraderLots: 1996,
-    dayTraderDumpZone: [106.5, 108.5],
+    dayTraderDumpZone: [121.5, 124.0],
     dayTraderHistory: {
       samples: 18,
       pullbackProb: 72,
       avgNextDayPct: '-2.4%',
     },
+    swingWinRatePct: 61,
+    swingStreakDays: 4,
+    marginDeltaLots: 3840,
     alertLevel: 'red',
-    alertTitle: '隔日沖佔比 64% · 主動 ETF 逆勢減碼',
+    alertTitle: '隔日沖佔比 64%（均價 119.5）· 主動 ETF 減碼',
     alertSummary:
-      '今日主力表面買超 +3,120 張，但 64% 來自「凱基-台北／元大-土城永寧」等隔日沖分點（均價 104.8），同時 00981A 主動統一台股增長調節 -1,450 張。過去 18 次類似結構，次日開高走低機率 72%。',
+      '今日主力買超 +3,120 張，但 64% 來自「凱基-台北／富邦-建國」等隔日沖分點（當日加權均價 119.5），同時 00981A 主動統一調節 -1,450 張。過去 18 次類似結構，次日開高走低機率 72%。',
     forumBuzzMultiple: 2.6,
     forumBullPct: 79,
-    supportPrice: 101.0,
-    resistancePrice: 109.5,
+    supportPrice: 111.0,
+    resistancePrice: 125.0,
     instEtfFlows: [
-      { sourceId: '00981A', sourceName: '主動統一台股 00981A', amountYi: -1.53, lots: -1450, estCost: 109.2, note: '連 2 日逢反彈減碼 AI 代工權重' },
-      { sourceId: 'foreign', sourceName: '外資', amountYi: -1.28, lots: -1210, estCost: 111.5, note: '外資現貨續賣，與盤面反彈背離' },
-      { sourceId: 'trust', sourceName: '投信', amountYi: +0.45, lots: +426, estCost: 108.4, note: '零星被動基金微調' },
+      { sourceId: '00981A', sourceName: '主動統一台股 00981A', amountYi: -1.74, lots: -1450, estCost: 109.8, note: '連 2 日逢反彈減碼 AI 代工權重' },
+      { sourceId: 'foreign', sourceName: '外資', amountYi: -1.45, lots: -1210, estCost: 111.0, note: '外資現貨續賣，與盤面反彈背離' },
+      { sourceId: 'trust', sourceName: '投信', amountYi: +0.51, lots: +426, estCost: 109.8, note: '零星被動基金微調' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'kgi_tp', sourceName: '凱基-台北', amountYi: +1.34, lots: +1270, estCost: 104.6, note: '尾盤急拉進場，歷史隔日早盤出清率 84%' },
-      { sourceId: 'yuanta_tc', sourceName: '元大-土城永寧', amountYi: +0.76, lots: +726, estCost: 105.1, note: '典型隔日沖分點，明日開盤 107 以上易湧現賣壓' },
-      { sourceId: 'merrill', sourceName: '美林證券', amountYi: -0.58, lots: -550, estCost: 105.8, note: '逢高先倒前日庫存' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'kgi_tp', sourceName: '凱基-台北', amountYi: +1.52, lots: +1270, estCost: 119.3, note: '尾盤急拉進場，歷史隔日早盤出清率 84%' },
+        { sourceId: 'fubon_jg', sourceName: '富邦-建國', amountYi: +0.87, lots: +726, estCost: 119.8, note: '典型隔日沖分點，明日開盤 121.5 以上易遇賣壓' },
+        { sourceId: 'merrill', sourceName: '美林證券', amountYi: -0.66, lots: -550, estCost: 120.2, note: '逢高先倒前日短沖庫存' },
+      ],
+      swing: [
+        { sourceId: 'kgi_ss', sourceName: '凱基-松山', amountYi: +0.92, lots: +768, estCost: 108.0, note: '近季隔 5 日勝率 64%，連 4 日低檔共同建倉' },
+        { sourceId: 'uni_dn', sourceName: '統一-敦南', amountYi: +0.64, lots: +533, estCost: 108.5, note: '波段高手分點，拉回季線分批佈局' },
+      ],
+      foreign_branch: [
+        { sourceId: 'ms', sourceName: '摩根士丹利', amountYi: -1.38, lots: -1150, estCost: 111.0, note: '近 20 日買超均價 111.0，今日逢高獲利調節' },
+        { sourceId: 'ubs', sourceName: '瑞士銀行', amountYi: +0.56, lots: +466, estCost: 112.4, note: '歐系資金溫和換手' },
+      ],
+      retail_margin: [
+        { sourceId: 'yuanta_hq', sourceName: '元大-營業部', amountYi: +1.48, lots: +1233, estCost: 123.8, note: '散戶融資近 5 日大增，多追在短線高檔' },
+        { sourceId: 'cathay_net', sourceName: '國泰-綜合', amountYi: +0.94, lots: +783, estCost: 124.6, note: '盤中急拉時散戶追價單湧入' },
+      ],
+    },
   },
   {
     code: '2382',
@@ -140,10 +253,17 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     price: 274.0,
     changePct: 1.48,
     userCost: 289.5,
+    recentDates: [
+      { dateLabel: '11/12', price: 262.0, tag: '波段底' },
+      { dateLabel: '11/25', price: 271.5, tag: '法人區' },
+      { dateLabel: '12/03', price: 284.0, tag: '前波高' },
+      { dateLabel: '昨日 12/09', price: 270.0, tag: '昨日收' },
+    ],
     costs: {
-      dayTraderAvg: 272.5,
-      etfAvg: 278.0,
-      instAvg: 276.4,
+      swingAvg: 264.5,
+      etfAvg: 269.0,
+      instAvg: 271.2,
+      dayTraderAvg: 273.5,
       retailAvg: 288.0,
     },
     dayTraderRatioPct: 51,
@@ -154,24 +274,41 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       pullbackProb: 64,
       avgNextDayPct: '-1.9%',
     },
+    swingWinRatePct: 58,
+    swingStreakDays: 2,
+    marginDeltaLots: 1620,
     alertLevel: 'yellow',
-    alertTitle: '同學會熱度暴增 3.1 倍 × 外資連賣 3 日',
+    alertTitle: '同學會熱度暴增 3.1 倍 × 外資分點連賣 3 日',
     alertSummary:
-      '《股市爆料同學會》看多熱度飆升至 84%，但外資已連 3 日減碼、富邦-建國隔日沖進場卡位（均價 272.5），屬典型「情緒過熱 × 籌碼分歧」格局。',
+      '《股市爆料同學會》看多熱度飆升至 84%，但摩根士丹利與高盛連 3 日減碼、富邦-建國隔日沖進場卡位（當日均價 273.5），屬情緒過熱與籌碼背離格局。',
     forumBuzzMultiple: 3.1,
     forumBullPct: 84,
     supportPrice: 264.0,
     resistancePrice: 286.0,
     instEtfFlows: [
-      { sourceId: 'foreign', sourceName: '外資', amountYi: -2.95, lots: -1076, estCost: 276.4, note: '連 3 日調節大型 AI 權值股' },
-      { sourceId: '00406A', sourceName: '主動中信收益 00406A', amountYi: +1.12, lots: +408, estCost: 275.0, note: '低接承接部分外資籌碼' },
+      { sourceId: 'foreign', sourceName: '外資', amountYi: -2.95, lots: -1076, estCost: 271.2, note: '連 3 日調節大型 AI 權值股' },
+      { sourceId: '00406A', sourceName: '主動中信收益 00406A', amountYi: +1.12, lots: +408, estCost: 269.0, note: '低接承接部分外資籌碼' },
       { sourceId: 'dealer', sourceName: '自營商', amountYi: -0.62, lots: -226, estCost: 274.5, note: '權證避險短線調節' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'fubon_jg', sourceName: '富邦-建國', amountYi: +1.64, lots: +598, estCost: 272.4, note: '盤中拉抬點火，明日早盤觀察是否倒貨' },
-      { sourceId: 'capital_da', sourceName: '群益-大安', amountYi: +0.88, lots: +322, estCost: 272.8, note: '短線順勢隔日沖' },
-      { sourceId: 'jpm', sourceName: '摩根大通', amountYi: -1.15, lots: -420, estCost: 274.2, note: '趁盤中急拉出貨' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'fubon_jg', sourceName: '富邦-建國', amountYi: +1.64, lots: +598, estCost: 273.4, note: '盤中點火拉抬，明日早盤觀察是否倒貨' },
+        { sourceId: 'capital_da', sourceName: '群益-大安', amountYi: +0.88, lots: +322, estCost: 273.8, note: '短線順勢隔日沖' },
+        { sourceId: 'jpm', sourceName: '摩根大通', amountYi: -1.15, lots: -420, estCost: 274.2, note: '趁盤中急拉出貨' },
+      ],
+      swing: [
+        { sourceId: 'ctbc_tp', sourceName: '中國信託-台北', amountYi: +1.05, lots: +383, estCost: 264.5, note: '長線波段分點低檔回補' },
+        { sourceId: 'sinopac_ty', sourceName: '永豐金-桃園', amountYi: -0.78, lots: -285, estCost: 275.0, note: '波段逢高先收割部分獲利' },
+      ],
+      foreign_branch: [
+        { sourceId: 'gs', sourceName: '高盛證券', amountYi: -2.18, lots: -796, estCost: 271.2, note: '連 3 日賣超主力外資分點' },
+        { sourceId: 'ms', sourceName: '摩根士丹利', amountYi: -1.12, lots: -409, estCost: 272.0, note: '同步調節 AI 組裝權值' },
+      ],
+      retail_margin: [
+        { sourceId: 'fubon_net', sourceName: '富邦-數位', amountYi: +1.65, lots: +602, estCost: 286.5, note: '同學會熱議帶動散戶融資進場' },
+        { sourceId: 'kgi_net', sourceName: '凱基-數位', amountYi: +1.12, lots: +408, estCost: 289.2, note: '高檔套牢散戶逢反彈攤平' },
+      ],
+    },
   },
   {
     code: '2330',
@@ -180,14 +317,21 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     sector: '半導體權值',
     isAiChain: true,
     beta: 1.48,
-    lots: 0.4, // 400 股零股（真實上班族配置！）
+    lots: 0.4,
     price: 1055.0,
     changePct: -0.47,
     userCost: 1015.0,
+    recentDates: [
+      { dateLabel: '11/12', price: 1005.0, tag: '季線區' },
+      { dateLabel: '11/25', price: 1030.0, tag: '法人區' },
+      { dateLabel: '12/03', price: 1065.0, tag: '月線區' },
+      { dateLabel: '昨日 12/09', price: 1060.0, tag: '昨日收' },
+    ],
     costs: {
-      dayTraderAvg: 1052.0,
+      swingAvg: 1018.0,
       etfAvg: 1038.0,
       instAvg: 1028.0,
+      dayTraderAvg: 1052.0,
       retailAvg: 1068.0,
     },
     dayTraderRatioPct: 16,
@@ -198,24 +342,41 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       pullbackProb: 38,
       avgNextDayPct: '+0.6%',
     },
+    swingWinRatePct: 68,
+    swingStreakDays: 6,
+    marginDeltaLots: -420,
     alertLevel: 'green',
-    alertTitle: '主動 ETF 00406A 與投信同步加碼護盤',
+    alertTitle: '主動 ETF 00406A × 波段高手分點連 6 日護盤',
     alertSummary:
-      '雖然外資小幅調節，但主動中信台灣收益（00406A）與主動統一全球（00988A）同步加碼，你的成本 1,015 穩居外資與主動 ETF 推估均價之下，籌碼保護墊最厚。',
+      '主動中信台灣收益（00406A）與波段高手分點（凱基-松山、玉山-新竹）同步加碼，你的成本 1,015 穩居四大聰明錢均價之下，籌碼保護墊最厚。',
     forumBuzzMultiple: 1.2,
     forumBullPct: 48,
     supportPrice: 1020.0,
     resistancePrice: 1090.0,
     instEtfFlows: [
-      { sourceId: '00406A', sourceName: '主動中信收益 00406A', amountYi: +4.85, lots: +460, estCost: 1048.0, note: '主動基金趁震盪持續加碼核心權值' },
-      { sourceId: '00988A', sourceName: '主動統一全球 00988A', amountYi: +2.64, lots: +250, estCost: 1051.0, note: '月績效冠軍 ETF 列為前三大加碼標的' },
-      { sourceId: 'trust', sourceName: '投信', amountYi: +3.18, lots: +301, estCost: 1046.0, note: '投信連 5 買穩定籌碼' },
+      { sourceId: '00406A', sourceName: '主動中信收益 00406A', amountYi: +4.85, lots: +460, estCost: 1038.0, note: '主動基金趁震盪持續加碼核心權值' },
+      { sourceId: '00988A', sourceName: '主動統一全球 00988A', amountYi: +2.64, lots: +250, estCost: 1042.0, note: '月績效冠軍 ETF 列為前三大加碼標的' },
+      { sourceId: 'trust', sourceName: '投信', amountYi: +3.18, lots: +301, estCost: 1036.0, note: '投信連 5 買穩定籌碼' },
       { sourceId: 'foreign', sourceName: '外資', amountYi: -3.42, lots: -324, estCost: 1028.0, note: '期貨避險帶動現貨小幅調節' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'merrill', sourceName: '美林證券', amountYi: -1.42, lots: -135, estCost: 1054.0, note: '高頻造市微幅調節，非惡性倒貨' },
-      { sourceId: 'kgi_tp', sourceName: '凱基-台北', amountYi: +0.72, lots: +68, estCost: 1052.0, note: '佔比低於 16%，隔日沖干擾極低' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'merrill', sourceName: '美林證券', amountYi: -1.42, lots: -135, estCost: 1054.0, note: '高頻造市微幅調節，非惡性倒貨' },
+        { sourceId: 'kgi_tp', sourceName: '凱基-台北', amountYi: +0.72, lots: +68, estCost: 1052.0, note: '佔比低於 16%，隔日沖干擾極低' },
+      ],
+      swing: [
+        { sourceId: 'esun_hc', sourceName: '玉山-新竹', amountYi: +2.85, lots: +270, estCost: 1018.0, note: '竹科實戶連 6 日穩定承接' },
+        { sourceId: 'kgi_ss', sourceName: '凱基-松山', amountYi: +2.10, lots: +199, estCost: 1022.0, note: '高勝率波段分點持續加碼' },
+      ],
+      foreign_branch: [
+        { sourceId: 'ubs', sourceName: '瑞士銀行', amountYi: +3.24, lots: +307, estCost: 1028.0, note: '歐系長線外資逢回加碼' },
+        { sourceId: 'hsbc', sourceName: '香港匯豐', amountYi: -2.45, lots: -232, estCost: 1056.0, note: '被動指數權重微調' },
+      ],
+      retail_margin: [
+        { sourceId: 'sino_net', sourceName: '永豐金-大戶投', amountYi: +1.95, lots: +185, estCost: 1050.0, note: '上班族盤中零股定期定額買盤' },
+        { sourceId: 'capital_net', sourceName: '群益-網路', amountYi: -0.92, lots: -87, estCost: 1068.0, note: '短線散戶沒耐心小幅停損' },
+      ],
+    },
   },
   {
     code: '2317',
@@ -227,11 +388,18 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     lots: 1,
     price: 206.5,
     changePct: 0.98,
-    userCost: null, // 刻意預設「未填成本」，方便現場 Demo「成本座標尺誘發主動補填成本」！
+    userCost: null, // 刻意預設未填成本：Demo 滑桿 / 選成交日期 / 語音 1 秒補填！
+    recentDates: [
+      { dateLabel: '11/12', price: 194.0, tag: '高手區' },
+      { dateLabel: '11/25', price: 201.5, tag: 'ETF區' },
+      { dateLabel: '12/03', price: 210.5, tag: '散戶區' },
+      { dateLabel: '昨日 12/09', price: 204.5, tag: '昨日收' },
+    ],
     costs: {
-      dayTraderAvg: 205.5,
+      swingAvg: 195.5,
       etfAvg: 201.0,
       instAvg: 198.5,
+      dayTraderAvg: 205.8,
       retailAvg: 211.0,
     },
     dayTraderRatioPct: 44,
@@ -242,10 +410,13 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       pullbackProb: 56,
       avgNextDayPct: '-1.1%',
     },
+    swingWinRatePct: 60,
+    swingStreakDays: 3,
+    marginDeltaLots: 980,
     alertLevel: 'yellow',
-    alertTitle: '尚未填寫成本 · 外資推估均價 198.5',
+    alertTitle: '尚未填寫成本 · 波段高手均價 195.5 / 隔日沖 205.8',
     alertSummary:
-      '你尚未輸入鴻海成本！目前外資近 60 日推估均價 198.5、主動 ETF 均價 201.0、散戶融資均價 211.0。補填你的成本，1 秒看自己是跟外資同車還是套在散戶區。',
+      '你尚未輸入鴻海成本！用滑桿、點成交日期或一句語音即可 1 秒對照：波段高手均價 195.5、外資 198.5、ETF 201.0、今日隔日沖 205.8。',
     forumBuzzMultiple: 1.9,
     forumBullPct: 71,
     supportPrice: 198.0,
@@ -254,10 +425,21 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       { sourceId: '00981A', sourceName: '主動統一台股 00981A', amountYi: -0.94, lots: -455, estCost: 201.0, note: '小幅獲利調節' },
       { sourceId: 'passive_etf', sourceName: '被動高息換股', amountYi: +1.35, lots: +654, estCost: 204.2, note: '成分股權重調整被動買盤支撐' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'fubon_jg', sourceName: '富邦-建國', amountYi: +1.18, lots: +571, estCost: 205.4, note: '隔日沖卡位，明日觀察 210 整數關卡' },
-      { sourceId: 'capital_da', sourceName: '群益-大安', amountYi: +0.62, lots: +300, estCost: 205.8, note: '短線跟單買盤' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'fubon_jg', sourceName: '富邦-建國', amountYi: +1.18, lots: +571, estCost: 205.6, note: '隔日沖卡位，明日觀察 210 整數關卡' },
+        { sourceId: 'capital_da', sourceName: '群益-大安', amountYi: +0.62, lots: +300, estCost: 206.0, note: '短線跟單買盤' },
+      ],
+      swing: [
+        { sourceId: 'mega_zl', sourceName: '兆豐-中壢', amountYi: +1.14, lots: +552, estCost: 195.5, note: '土城／中壢波段實戶連 3 日吃貨' },
+      ],
+      foreign_branch: [
+        { sourceId: 'citi', sourceName: '花旗環球', amountYi: +1.28, lots: +620, estCost: 198.5, note: '外資波段偏多承接' },
+      ],
+      retail_margin: [
+        { sourceId: 'cathay_net', sourceName: '國泰-綜合', amountYi: +1.06, lots: +513, estCost: 211.0, note: '前波高點套牢散戶解套壓力區' },
+      ],
+    },
   },
   {
     code: '2603',
@@ -270,10 +452,17 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     price: 214.0,
     changePct: -1.16,
     userCost: 202.0,
+    recentDates: [
+      { dateLabel: '11/12', price: 198.5, tag: '低檔區' },
+      { dateLabel: '11/25', price: 206.0, tag: '法人區' },
+      { dateLabel: '12/03', price: 219.0, tag: '前波高' },
+      { dateLabel: '昨日 12/09', price: 216.5, tag: '昨日收' },
+    ],
     costs: {
-      dayTraderAvg: 215.5,
+      swingAvg: 201.5,
       etfAvg: 208.0,
       instAvg: 204.5,
+      dayTraderAvg: 215.5,
       retailAvg: 219.5,
     },
     dayTraderRatioPct: 29,
@@ -284,10 +473,13 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       pullbackProb: 47,
       avgNextDayPct: '-0.8%',
     },
+    swingWinRatePct: 62,
+    swingStreakDays: 3,
+    marginDeltaLots: -260,
     alertLevel: 'green',
     alertTitle: '被動高息 ETF 換股承接 · 非 AI 避險緩衝',
     alertSummary:
-      '長榮是你目前少數與 AI 供應鏈低連動的持股；被動高股息 ETF 換股買盤提供下檔支撐，且你的成本 202.0 低於法人推估均價 204.5。',
+      '長榮是你目前少數與 AI 供應鏈低連動的持股；被動高股息 ETF 換股買盤提供下檔支撐，且你的成本 202.0 幾乎與波段高手 201.5 同車。',
     forumBuzzMultiple: 1.5,
     forumBullPct: 62,
     supportPrice: 204.0,
@@ -296,10 +488,21 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       { sourceId: 'passive_etf', sourceName: '被動高息換股', amountYi: +2.14, lots: +1000, estCost: 208.0, note: '高殖利率成分股權重調升買盤' },
       { sourceId: 'foreign', sourceName: '外資', amountYi: -0.86, lots: -402, estCost: 204.5, note: '隨運價報價震盪微調' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'jpm', sourceName: '摩根大通', amountYi: -0.74, lots: -346, estCost: 215.2, note: '前日短沖部位已於早盤出清大半' },
-      { sourceId: 'yuanta_tc', sourceName: '元大-土城永寧', amountYi: +0.42, lots: +196, estCost: 214.5, note: '少量試單，隔日沖壓力可控' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'jpm', sourceName: '摩根大通', amountYi: -0.74, lots: -346, estCost: 215.2, note: '前日短沖部位已於早盤出清大半' },
+        { sourceId: 'yuanta_tc', sourceName: '元大-土城永寧', amountYi: +0.42, lots: +196, estCost: 215.8, note: '少量試單，隔日沖壓力可控' },
+      ],
+      swing: [
+        { sourceId: 'uni_dn', sourceName: '統一-敦南', amountYi: +0.96, lots: +448, estCost: 201.5, note: '高息波段大戶逢回加碼' },
+      ],
+      foreign_branch: [
+        { sourceId: 'nomura', sourceName: '野村證券', amountYi: +0.68, lots: +318, estCost: 204.5, note: '日系資金配置高息航運' },
+      ],
+      retail_margin: [
+        { sourceId: 'capital_net', sourceName: '群益-網路', amountYi: -0.52, lots: -243, estCost: 219.5, note: '散戶融資小幅退場，籌碼轉乾淨' },
+      ],
+    },
   },
   {
     code: '0056',
@@ -312,10 +515,17 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
     price: 38.2,
     changePct: 0.26,
     userCost: 36.8,
+    recentDates: [
+      { dateLabel: '11/12', price: 36.5, tag: '除息低' },
+      { dateLabel: '11/25', price: 37.3, tag: '法人區' },
+      { dateLabel: '12/03', price: 38.0, tag: '平盤區' },
+      { dateLabel: '昨日 12/09', price: 38.1, tag: '昨日收' },
+    ],
     costs: {
-      dayTraderAvg: 38.1,
+      swingAvg: 36.9,
       etfAvg: 37.4,
       instAvg: 37.2,
+      dayTraderAvg: 38.1,
       retailAvg: 38.6,
     },
     dayTraderRatioPct: 8,
@@ -326,21 +536,35 @@ export const INITIAL_HOLDINGS: HoldingItem[] = [
       pullbackProb: 25,
       avgNextDayPct: '+0.1%',
     },
+    swingWinRatePct: 65,
+    swingStreakDays: 5,
+    marginDeltaLots: 110,
     alertLevel: 'green',
     alertTitle: '低波動核心防禦部位 · 隔日沖干擾極低',
     alertSummary:
-      '作為組合中的防禦壓艙石（Beta 0.78），但目前僅佔總市值約 11%，在大盤急跌時緩衝力道有限。',
+      '作為組合中的防禦壓艙石（Beta 0.78），但目前僅佔總市值約 10%，在大盤急跌時緩衝力道有限。',
     forumBuzzMultiple: 0.9,
     forumBullPct: 66,
     supportPrice: 36.8,
     resistancePrice: 39.5,
     instEtfFlows: [
-      { sourceId: 'trust', sourceName: '投信', amountYi: +0.62, lots: +1623, estCost: 37.2, note: '定期定額申購穩定流入' },
+      { sourceId: 'trust', sourceName: '投信', amountYi: +0.62, lots: +1623, estCost: 37.4, note: '定期定額申購穩定流入' },
       { sourceId: 'dealer', sourceName: '自營商', amountYi: -0.31, lots: -811, estCost: 38.1, note: 'ETF 折溢價造市套利' },
     ],
-    dayTraderFlows: [
-      { sourceId: 'merrill', sourceName: '美林證券', amountYi: -0.18, lots: -471, estCost: 38.2, note: 'ETF 流動性造市，無方向性倒貨風險' },
-    ],
+    branchFlows: {
+      daytrader: [
+        { sourceId: 'merrill', sourceName: '美林證券', amountYi: -0.18, lots: -471, estCost: 38.1, note: 'ETF 流動性造市，無方向性倒貨風險' },
+      ],
+      swing: [
+        { sourceId: 'ctbc_tp', sourceName: '中國信託-台北', amountYi: +0.44, lots: +1152, estCost: 36.9, note: '高息存股大戶穩健累積' },
+      ],
+      foreign_branch: [
+        { sourceId: 'citi', sourceName: '花旗環球', amountYi: +0.25, lots: +654, estCost: 37.2, note: '防禦型資金配置' },
+      ],
+      retail_margin: [
+        { sourceId: 'sino_net', sourceName: '永豐金-大戶投', amountYi: +0.58, lots: +1518, estCost: 38.4, note: '上班族定期定額穩定扣款' },
+      ],
+    },
   },
 ];
 
@@ -355,7 +579,7 @@ export interface MacroNewsEvent {
     string,
     {
       direction: 'pressure' | 'benefit' | 'neutral';
-      sensitivity: number; // 歷史同類事件 3 日平均波動敏感係數 (%)
+      sensitivity: number;
       path: string;
     }
   >;
@@ -406,7 +630,7 @@ export const MACRO_NEWS_EVENTS: MacroNewsEvent[] = [
     overallPath:
       '屬單一產業事件，僅直接影響你的貨櫃航運部位，對 AI 科技持股幾無傳導影響，凸顯跨產業配置的事件隔離效果。',
     impacts: {
-      '2603': { direction: 'pressure', sensitivity: -4.1, path: '運價預期修正直接牽動獲利評價，留意 204 法人均價支撐' },
+      '2603': { direction: 'pressure', sensitivity: -4.1, path: '運價預期修正直接牽動獲利評價，留意 204.5 法人均價支撐' },
       '0056': { direction: 'pressure', sensitivity: -0.5, path: '因持有航運成分股，產生輕微間接波動' },
       '2330': { direction: 'neutral', sensitivity: 0.0, path: '空運為主，不受海運報價直接影響' },
       '3231': { direction: 'neutral', sensitivity: 0.0, path: '無直接基本面衝擊' },
@@ -416,7 +640,6 @@ export const MACRO_NEWS_EVENTS: MacroNewsEvent[] = [
   },
 ];
 
-// 核心計算工具：即時算出整個投資組合的承諾層指標
 export function computePortfolioMetrics(holdings: HoldingItem[]) {
   const active = holdings.filter((h) => h.lots > 0);
   const totalValue = active.reduce((sum, h) => sum + h.lots * 1000 * h.price, 0);
@@ -424,7 +647,6 @@ export function computePortfolioMetrics(holdings: HoldingItem[]) {
   let costKnownValue = 0;
   let totalCostBasis = 0;
   let aboveWhaleValue = 0;
-  let aboveDayTraderValue = 0;
   let aiChainValue = 0;
   let weightedBeta = 0;
   let dayTraderExposedValue = 0;
@@ -441,7 +663,6 @@ export function computePortfolioMetrics(holdings: HoldingItem[]) {
       costKnownValue += marketValue;
       totalCostBasis += h.userCost * h.lots * 1000;
       if (h.userCost > h.costs.instAvg) aboveWhaleValue += marketValue;
-      if (h.userCost > h.costs.dayTraderAvg) aboveDayTraderValue += marketValue;
     }
 
     if (h.isAiChain) aiChainValue += marketValue;
@@ -458,15 +679,14 @@ export function computePortfolioMetrics(holdings: HoldingItem[]) {
   const aboveWhalePct = costKnownValue > 0 ? Math.round((aboveWhaleValue / costKnownValue) * 100) : 0;
   const dayTraderExposedPct = totalValue > 0 ? Math.round((dayTraderExposedValue / totalValue) * 100) : 0;
 
-  // 動態生成 AI 承諾層持股人格（會隨著用戶增減張數／補成本即時演化！）
   let personaTitle = '穩健均衡型投資人';
   let personaTag = '配置平衡 · 風險可控';
-  let personaInsight = '你的部位分散於不同產業，且平均成本接近法人區間，不易受單一隔日沖分點情緒綁架。';
+  let personaInsight = '你的部位分散於不同產業，且平均成本接近波段高手與法人區間，不易受單一隔日沖分點情緒綁架。';
 
   if (aiChainPct >= 65 && aboveWhalePct >= 50) {
     personaTitle = '抬轎型 AI 信仰戰士';
     personaTag = `AI 供應鏈重押 ${aiChainPct}% · ${aboveWhalePct}% 部位高於法人成本`;
-    personaInsight = `你買了 ${active.length} 檔跨券商持股看似分散，實則超過 ${aiChainPct}% 同漲同跌；且多數持股進場價高於法人近 60 日推估均價，遇到隔日沖拉抬時最容易出現「虧損 >8% 想攤平」的心理陷阱。`;
+    personaInsight = `你買了 ${active.length} 檔跨券商持股看似分散，實則超過 ${aiChainPct}% 同漲同跌；且多數持股進場價高於外資與波段高手推估均價，遇到隔日沖拉抬時最容易出現「虧損 >8% 想攤平」的心理陷阱。`;
   } else if (aiChainPct >= 65) {
     personaTitle = '高波動 AI 順勢攻擊手';
     personaTag = `AI 供應鏈集中 ${aiChainPct}% · 組合 Beta ${weightedBeta.toFixed(2)}`;
@@ -474,7 +694,7 @@ export function computePortfolioMetrics(holdings: HoldingItem[]) {
   } else if (dayTraderExposedPct >= 45) {
     personaTitle = '熱門題材當沖雷達族';
     personaTag = `${dayTraderExposedPct}% 部位受隔日沖主力高度干擾`;
-    personaInsight = `你的持股多集中在高週轉熱門股，明日早盤開高震盪機率高，建議以隔日沖均價作為觀察基準而非追價。`;
+    personaInsight = `你的持股多集中在高週轉熱門股，明日早盤開高震盪機率高，建議以隔日沖均價作為觀察基準。`;
   }
 
   return {

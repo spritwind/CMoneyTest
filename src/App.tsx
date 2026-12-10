@@ -4,14 +4,15 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
+  Crosshair,
   Database,
   Eye,
   EyeOff,
-  Flame,
   Gauge,
   Landmark,
   Layers,
   Lock,
+  Mic,
   Minus,
   Newspaper,
   Plus,
@@ -28,10 +29,12 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
+  BRANCH_CAMP_META,
   INITIAL_HOLDINGS,
   MACRO_NEWS_EVENTS,
   computePortfolioMetrics,
   formatCurrency,
+  type BranchCamp,
   type HoldingItem,
 } from './data/portfolioData';
 import HexFlowRadar, { type RadarDimension } from './components/HexFlowRadar';
@@ -51,6 +54,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('radar');
   const [radarDimension, setRadarDimension] = useState<RadarDimension>('inst_etf');
+  const [branchCamp, setBranchCamp] = useState<BranchCamp>('daytrader');
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -141,9 +145,19 @@ export default function App() {
     showToast(`已標記 ${code} 出清，總集中度與風險已即時重算`);
   };
 
-  const handleUpdateCost = (code: string, newCost: number) => {
+  const handleUpdateCost = (code: string, newCost: number, silent = false) => {
     setHoldings((prev) => prev.map((h) => (h.code === code ? { ...h, userCost: newCost } : h)));
-    showToast(`✅ 已更新 ${code} 均價為 ${newCost}，四大聰明錢站位已即時校準！`);
+    if (!silent) {
+      showToast(`✅ 已更新 ${code} 均價為 ${newCost}，五層聰明錢站位已即時校準！`);
+    }
+  };
+
+  const handleVoiceApply = (targetCode: string, lots: number, cost: number, transcript: string) => {
+    setHoldings((prev) =>
+      prev.map((h) => (h.code === targetCode ? { ...h, lots, userCost: cost } : h))
+    );
+    sendTelemetry('voice_input', targetCode, transcript);
+    showToast(`🎙 語音更新成功：「${transcript}」→ 已同步 ${lots} 張・成本 ${cost} 元`);
   };
 
   const handleResetDemo = () => {
@@ -492,23 +506,25 @@ export default function App() {
                   </div>
                 )}
 
-                {/* ⭐ 視覺核彈主角：雙維度動態蜂巢資金流光束圖 */}
+                {/* ⭐ 視覺核彈主角：雙維度動態蜂巢資金流光束圖（法人/ETF ＋ 4 大陣營分點狙擊） */}
                 <HexFlowRadar
                   holdings={metrics.holdings}
                   dimension={radarDimension}
+                  branchCamp={branchCamp}
                   onDimensionChange={setRadarDimension}
+                  onBranchCampChange={setBranchCamp}
                   selectedCode={selectedCode}
                   onSelectStock={handleSelectHex}
                 />
 
-                {/* AI 承諾層一句話總結（依維度即時切換） */}
+                {/* AI 承諾層一句話總結（依維度與分點陣營即時切換） */}
                 <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 px-3.5 py-2.5 text-xs leading-relaxed text-slate-200">
                   <div className="mb-1 flex items-center justify-between text-[10.5px]">
                     <span className="flex items-center gap-1 font-bold text-indigo-300">
                       <Sparkles className="h-3.5 w-3.5" />
                       {radarDimension === 'inst_etf'
-                        ? 'AI 聰明錢總結（法人 × 主被動 ETF）'
-                        : 'AI 隔日沖風險總結（分點均價對照）'}
+                        ? 'AI 聰明錢總結（法人 / 主被動 ETF）'
+                        : `AI 分點狙擊總結（${BRANCH_CAMP_META[branchCamp].shortLabel}）`}
                     </span>
                     <span className="flex items-center gap-1 text-[9.5px] text-slate-400">
                       <Database className="h-3 w-3 text-emerald-400" />
@@ -517,15 +533,30 @@ export default function App() {
                   </div>
                   {radarDimension === 'inst_etf' ? (
                     <p>
-                      今日<strong>主動中信 00406A</strong> 與投信加碼你的 <strong>2330 台積電</strong>（保護墊厚）；但{' '}
-                      <strong>00981A 主動統一台股</strong> 與外資同步調節你的 <strong>3231 緯創</strong>（佔你部位{' '}
-                      {Math.round(metrics.holdings.find((x) => x.code === '3231')?.weightPct || 0)}%），建議點擊六角格確認成本站位。
+                      今日<strong>主動中信 00406A</strong> 與投信加碼你的 <strong>2330 台積電</strong>；但{' '}
+                      <strong>00981A 主動統一台股</strong> 與外資同步調節 <strong>3231 緯創</strong>（佔你{' '}
+                      {Math.round(metrics.holdings.find((x) => x.code === '3231')?.weightPct || 0)}%），點六角格可拉滑桿試算五層成本站位。
+                    </p>
+                  ) : branchCamp === 'daytrader' ? (
+                    <p>
+                      你目前有 <strong className="text-amber-300">{metrics.dayTraderExposedPct}%</strong> 部位處於隔日沖干擾區！{' '}
+                      <strong>3231 緯創</strong> 隔日沖均價 <strong>119.5</strong>，明日若開高{' '}
+                      <strong>121.5–124.0</strong> 易遇凱基台北／富邦建國獲利調節（歷史機率 72%）。
+                    </p>
+                  ) : branchCamp === 'swing' ? (
+                    <p>
+                      近季隔 5 日勝率 61% 的<strong>波段高手分點</strong>已連 4 日共同建倉 <strong>3231 緯創</strong>（推估均價{' '}
+                      <strong className="text-emerald-300">108.2</strong>）與 <strong>2330 台積電</strong>（1,018），點擊六角格對照你的進場站位。
+                    </p>
+                  ) : branchCamp === 'foreign_branch' ? (
+                    <p>
+                      <strong>摩根士丹利與高盛</strong>連 3 日調節 <strong>2382 廣達</strong>，緯創近 20 日外資買超均價{' '}
+                      <strong className="text-sky-300">111.0</strong>；可切換五層成本尺檢查你是否位於外資成本上方。
                     </p>
                   ) : (
                     <p>
-                      你目前有 <strong className="text-amber-300">{metrics.dayTraderExposedPct}%</strong> 的部位處於高隔日沖干擾區！其中{' '}
-                      <strong>3231 緯創</strong> 隔日沖均價僅 <strong>104.8</strong>（低於你成本 117.0），明日開盤若衝高{' '}
-                      <strong>106.5–108.5</strong> 恐遇隔日沖獲利調節。
+                      近 5 日網路散戶融資急增湧入 <strong>3231 緯創</strong>（散戶推估均價{' '}
+                      <strong className="text-violet-300">124.2</strong>）與 <strong>2382 廣達</strong>，籌碼趨於凌亂，留意短線震盪放大。
                     </p>
                   )}
                 </div>
@@ -880,7 +911,7 @@ export default function App() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-xs font-extrabold text-white">
-                      跨券商 2 秒快調（即時連動全站風險）
+                      跨券商 2 秒快調（滑桿／日期／語音即時連動）
                     </span>
                     <button
                       onClick={handleResetDemo}
@@ -890,6 +921,19 @@ export default function App() {
                       重置範例
                     </button>
                   </div>
+
+                  {/* 快捷語音示範條（點擊立即開啟緯創並帶入或讓用戶展示語音） */}
+                  <button
+                    onClick={() => {
+                      handleVoiceApply('3231', 4, 115, '緯創 115 塊買 4 張');
+                      setSelectedCode('3231');
+                      setSheetOpen(true);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/12 px-3 py-2 text-[11px] font-extrabold text-amber-200 transition hover:bg-amber-500/20 cursor-pointer"
+                  >
+                    <Mic className="h-3.5 w-3.5 text-amber-400" />
+                    一鍵模擬語音更新：「緯創 115 塊買 4 張」並展開五層成本尺
+                  </button>
 
                   {metrics.holdings.map((h) => (
                     <div
@@ -949,18 +993,18 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* 底部快速比對：隔日沖均價 / 法人成本 / 開焦慮沙盤 */}
+                      {/* 底部快速比對：波段高手 / 隔日沖均價 / 開五層成本尺 */}
                       <div className="mt-2 flex items-center justify-between border-t border-slate-800/80 pt-2 text-[10.5px]">
                         <span className="font-num text-slate-400">
-                          隔日沖均價 <strong className="text-amber-300">{h.costs.dayTraderAvg}</strong> · 法人{' '}
-                          <strong className="text-violet-300">{h.costs.instAvg}</strong> · ETF{' '}
-                          <strong className="text-sky-300">{h.costs.etfAvg}</strong>
+                          高手 <strong className="text-emerald-300">{h.costs.swingAvg}</strong> · 外資{' '}
+                          <strong className="text-sky-300">{h.costs.instAvg}</strong> · 隔日沖{' '}
+                          <strong className="text-rose-300">{h.costs.dayTraderAvg}</strong>
                         </span>
                         <button
                           onClick={() => handleSelectHex(h.code)}
                           className="shrink-0 font-bold text-indigo-300 hover:text-indigo-200 cursor-pointer"
                         >
-                          成本尺 & 沙盤 →
+                          五層成本尺 →
                         </button>
                       </div>
                     </div>
@@ -978,7 +1022,7 @@ export default function App() {
 
             {/* 合規頁尾聲明 */}
             <div className="pb-2 pt-1 text-center text-[9.5px] leading-relaxed text-slate-500">
-              ※ 本原型採用模擬籌碼、推估成本與歷史回測資料演示產品假設；分點資料須依合法授權取得，全站不構成任何個別有價證券買賣建議。
+              ※ 分點隔日沖均價依當日分點買超加權計算；法人／波段／ETF 成本為近 20–60 日買超區間加權推估（模擬資料）。分點資料須依合法授權取得，統計歸類僅供客觀風險對照，不構成任何買賣建議。
             </div>
           </main>
         )}
@@ -996,8 +1040,8 @@ export default function App() {
                 }`}
               >
                 <div className="flex items-center gap-0.5">
-                  {radarDimension === 'daytrader' ? (
-                    <Flame className="h-4 w-4" />
+                  {radarDimension === 'branch' ? (
+                    <Crosshair className="h-4 w-4" />
                   ) : (
                     <Landmark className="h-4 w-4" />
                   )}
@@ -1032,7 +1076,7 @@ export default function App() {
           </nav>
         )}
 
-        {/* 個股承諾層抽屜（4 大成本座標尺 + 隔日沖/ETF明細 + 合規焦慮沙盤） */}
+        {/* 個股承諾層抽屜（五層成本座標尺 + 3 種 1 秒輸入 + 分點狙擊/ETF明細 + 合規焦慮沙盤） */}
         <StockDetailSheet
           holding={sheetOpen ? activeHolding : null}
           allHoldings={metrics.holdings}
@@ -1041,10 +1085,12 @@ export default function App() {
           weightedBeta={metrics.weightedBeta}
           privacyMode={privacyMode}
           initialDimension={radarDimension}
+          initialBranchCamp={branchCamp}
           onClose={() => setSheetOpen(false)}
           onUpdateLots={handleUpdateLots}
           onClearPosition={handleClearPosition}
           onUpdateCost={handleUpdateCost}
+          onVoiceApply={handleVoiceApply}
           onOpenPaywall={handleOpenPaywall}
         />
 
