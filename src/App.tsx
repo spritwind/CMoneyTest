@@ -1196,8 +1196,10 @@ export default function App() {
             setExperimentMode('B');
             setActiveTab('radar');
             showToast(
-              mode === 'screenshot'
-                ? '🎉 端側安全匯入 6 檔持股！點擊任一六角格對照四大聰明錢成本'
+              mode === 'email'
+                ? '✉️ Gmail 自動轉寄同步成功！日後買賣張數、均價與手續費全自動更新'
+                : mode === 'screenshot'
+                ? '🎉 端側安全匯入 6 檔持股！點擊任一六角格對照五層聰明錢成本'
                 : '已載入上班族 6 檔跨券商範例庫存！'
             );
           }}
