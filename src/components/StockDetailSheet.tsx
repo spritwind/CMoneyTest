@@ -494,7 +494,7 @@ export default function StockDetailSheet({
                 setDateFeedback(null);
                 onUpdateCost(holding.code, Number(e.target.value), true);
               }}
-              className="h-2 w-full cursor-pointer accent-amber-400"
+              className="fintech-slider w-full cursor-pointer"
               aria-label="我的成本滑桿"
             />
           </div>

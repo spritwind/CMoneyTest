@@ -2,47 +2,36 @@
 
 @layer base {
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-    background-color: #060913;
-    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background-color: #040711;
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
   }
 
   .font-num {
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
   }
 }
 
-@keyframes flowForward {
+/* Smooth directional SVG beam flow */
+@keyframes flowAlongPath {
   from {
-    stroke-dashoffset: 36;
+    stroke-dashoffset: 32;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes flowReverse {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: 36;
-  }
-}
-
-.beam-inflow {
-  stroke-dasharray: 6 6;
-  animation: flowForward 1.15s linear infinite;
-}
-
-.beam-outflow {
-  stroke-dasharray: 6 6;
-  animation: flowReverse 1.15s linear infinite;
+.beam-flow {
+  stroke-dasharray: 5 7;
+  animation: flowAlongPath 1.05s linear infinite;
 }
 
 @keyframes voiceWave {
   0%, 100% {
-    transform: scaleY(0.3);
+    transform: scaleY(0.28);
   }
   50% {
     transform: scaleY(1);
@@ -51,7 +40,54 @@
 
 .voice-bar {
   transform-origin: center;
-  animation: voiceWave 0.45s ease-in-out infinite;
+  animation: voiceWave 0.42s ease-in-out infinite;
+}
+
+/* Premium Glass Fintech Card Surface */
+.glass-card {
+  background: linear-gradient(180deg, rgba(20, 29, 52, 0.86) 0%, rgba(11, 17, 32, 0.94) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px -12px rgba(2, 6, 23, 0.85);
+}
+
+/* Custom Sleek Fintech Range Slider */
+input[type='range'].fintech-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(51, 65, 85, 0.9), rgba(71, 85, 105, 0.9));
+  outline: none;
+}
+
+input[type='range'].fintech-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%);
+  border: 2.5px solid #0b1120;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 4px 12px rgba(245, 158, 11, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type='range'].fintech-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.65), 0 4px 16px rgba(245, 158, 11, 0.65);
+}
+
+input[type='range'].fintech-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%);
+  border: 2.5px solid #0b1120;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 4px 12px rgba(245, 158, 11, 0.45);
+  cursor: pointer;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -62,18 +98,18 @@
   scrollbar-width: none;
 }
 
-/* Sleek dark scrollbar for drawers & phone frame */
+/* Sleek dark scrollbar */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: #080d1a;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #28354f;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #3d4f73;
 }

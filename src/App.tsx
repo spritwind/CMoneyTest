@@ -58,7 +58,8 @@ export default function App() {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // 盤後 1 秒確認卡（解決持續更新痛點的事件驅動飛輪）
+  // 盤後 1 秒確認卡（滑桿微調張數，解決原本只有 ±1 張操作麻煩的痛點！）
+  const [checkInDelta, setCheckInDelta] = useState<number>(0);
   const [checkInDone, setCheckInDone] = useState<string | null>(null);
 
   // 大盤壓力測試滑桿（-10% ~ +10%）
@@ -162,23 +163,31 @@ export default function App() {
 
   const handleResetDemo = () => {
     setHoldings(INITIAL_HOLDINGS);
+    setCheckInDelta(0);
     setCheckInDone(null);
     setSelectedCode(null);
     setSheetOpen(false);
     showToast('已重置為 6 檔上班族跨券商範例庫存');
   };
 
-  const handleCheckIn = (action: 'none' | 'add' | 'trim') => {
-    if (action === 'add') {
-      handleUpdateLots('3231', 1);
-      setCheckInDone('已同步：3231 緯創 +1 張！單股集中度與壓力測試已即時重算。');
-    } else if (action === 'trim') {
-      handleUpdateLots('3231', -1);
-      setCheckInDone('已同步：3231 緯創 -1 張！AI 供應鏈曝險已即時下調。');
+  const handleConfirmCheckIn = (deltaToApply: number) => {
+    const wistron = holdings.find((h) => h.code === '3231');
+    const curLots = wistron?.lots ?? 0;
+    const nextLots = Math.max(0, Number((curLots + deltaToApply).toFixed(2)));
+    if (deltaToApply !== 0) {
+      handleUpdateLots('3231', deltaToApply);
+      if (nextLots === 0) {
+        setCheckInDone('已同步：3231 緯創全數出清！AI 供應鏈集中度與隔日沖風險已即時下調。');
+      } else {
+        setCheckInDone(
+          `已同步：3231 緯創 ${deltaToApply > 0 ? `+${deltaToApply}` : deltaToApply} 張（現持有 ${nextLots} 張），全站風險已即時重算！`
+        );
+      }
     } else {
       setCheckInDone('已確認今日未異動，明日開盤 09:05 繼續替你盯緊隔日沖分點！');
     }
-    sendTelemetry('checkin', '3231', action);
+    setCheckInDelta(0);
+    sendTelemetry('checkin', '3231', `delta:${deltaToApply}`);
   };
 
   const handleFeedback = (code: string, type: 'helpful' | 'vague') => {
@@ -237,26 +246,26 @@ export default function App() {
   }, [metrics.holdings, selectedNews]);
 
   return (
-    <div className="min-h-screen bg-[#050811] text-slate-100 sm:flex sm:items-start sm:justify-center sm:py-5">
-      {/* 手機 App 框架（手機滿版、電腦置中 430px 質感外框） */}
-      <div className="relative flex min-h-screen w-full flex-col bg-[#080d1a] sm:min-h-[840px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[34px] sm:border sm:border-slate-800 sm:shadow-[0_0_80px_rgba(15,23,42,0.9)]">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,#121d38_0%,#040711_55%)] text-slate-100 sm:flex sm:items-start sm:justify-center sm:py-5">
+      {/* 手機 App 框架（手機滿版、電腦置中 430px 旗艦深色玻璃外框） */}
+      <div className="relative flex min-h-screen w-full flex-col bg-[#070c18] bg-[radial-gradient(ellipse_at_top,rgba(245,158,11,0.07),transparent_42%)] sm:min-h-[848px] sm:max-w-[430px] sm:overflow-hidden sm:rounded-[36px] sm:border sm:border-white/12 sm:shadow-[0_25px_90px_-15px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.04)]">
         {/* 浮動回饋 Toast */}
         {toast && (
-          <div className="fixed left-1/2 top-4 z-50 w-[90%] max-w-[390px] -translate-x-1/2 rounded-2xl border border-amber-400/50 bg-[#111932]/95 px-4 py-2.5 text-center text-xs font-bold text-amber-100 shadow-2xl backdrop-blur">
+          <div className="fixed left-1/2 top-4 z-50 w-[90%] max-w-[390px] -translate-x-1/2 rounded-2xl border border-amber-400/50 bg-[#111932]/95 px-4 py-2.5 text-center text-xs font-bold text-amber-100 shadow-2xl backdrop-blur-md">
             {toast}
           </div>
         )}
 
         {/* 亮點 0：頂部 PM 對照組 A / 實驗組 B 一秒切換條 */}
-        <div className="border-b border-slate-800/80 bg-[#0c1324] px-3.5 py-2">
+        <div className="border-b border-white/8 bg-[#0b1224]/95 px-3.5 py-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold tracking-wide text-indigo-300">PM Demo 視角</span>
-            <div className="grid grid-cols-2 rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[10px] font-bold">
+            <span className="text-[10px] font-bold tracking-wider text-indigo-300/90">PM DEMO</span>
+            <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-[#050812] p-0.5 text-[10px] font-bold">
               <button
                 onClick={() => setExperimentMode('A')}
-                className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
                   experimentMode === 'A'
-                    ? 'bg-slate-700 text-white'
+                    ? 'bg-slate-700/90 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -264,9 +273,9 @@ export default function App() {
               </button>
               <button
                 onClick={() => setExperimentMode('B')}
-                className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
                   experimentMode === 'B'
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
+                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 text-slate-950 shadow-sm shadow-amber-500/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -277,17 +286,17 @@ export default function App() {
         </div>
 
         {/* App 主標題列 */}
-        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#080d1a]/95 px-3.5 py-2.5 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-white/8 bg-[#070c18]/90 px-3.5 py-2.5 backdrop-blur-xl">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-rose-500 text-slate-950 shadow-md shadow-amber-500/20">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8.5 w-8.5 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 shadow-lg shadow-amber-500/25 ring-1 ring-white/20">
                 <Radar className="h-4.5 w-4.5" />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-sm font-black tracking-tight text-white">籌碼 K 線｜AI 護盤雷達</h1>
+                  <h1 className="text-[14px] font-black tracking-tight text-white">籌碼 K 線｜AI 護盤雷達</h1>
                   {isProTrial && (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300">
+                    <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 ring-1 ring-amber-400/40">
                       PRO
                     </span>
                   )}
@@ -303,10 +312,10 @@ export default function App() {
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setPrivacyMode((v) => !v)}
-                className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold transition cursor-pointer ${
+                className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[10px] font-bold transition cursor-pointer active:scale-95 ${
                   privacyMode
-                    ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200'
-                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                    ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-100'
+                    : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white'
                 }`}
                 title="隱私模式：隱藏總金額，僅看部位比例"
               >
@@ -316,7 +325,7 @@ export default function App() {
 
               <button
                 onClick={() => setOnboardingOpen(true)}
-                className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                className="flex items-center gap-1 rounded-xl border border-amber-400/45 bg-amber-500/15 px-2.5 py-1.5 text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-95 cursor-pointer"
               >
                 <PlusCircle className="h-3.5 w-3.5" />
                 匯入
@@ -399,8 +408,8 @@ export default function App() {
         ) : (
           /* ================= 實驗組 B：AI 聰明錢護盤雷達 ================= */
           <main className="flex-1 space-y-3.5 overflow-y-auto px-3.5 pb-24 pt-3">
-            {/* 頂部精簡承諾層資產＋體質摘要條 */}
-            <div className="rounded-2xl border border-slate-800/90 bg-gradient-to-br from-[#101930] to-[#0b1020] px-3.5 py-3">
+            {/* 頂部精簡承諾層資產＋體質摘要條（旗艦高質感玻璃卡） */}
+            <div className="glass-card rounded-3xl px-4 py-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400">
@@ -408,19 +417,21 @@ export default function App() {
                     {metrics.missingCostCount > 0 && (
                       <button
                         onClick={() => handleSelectHex('2317')}
-                        className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-300 hover:bg-amber-500/30 cursor-pointer"
+                        className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-200 ring-1 ring-amber-400/35 hover:bg-amber-400/30 cursor-pointer"
                       >
                         {metrics.missingCostCount} 檔待補成本
                       </button>
                     )}
                   </div>
-                  <div className="mt-0.5 flex items-baseline gap-2 font-num">
-                    <span className="text-xl font-black text-white">
+                  <div className="mt-1 flex items-baseline gap-2 font-num">
+                    <span className="text-[22px] font-black tracking-tight text-white">
                       {formatCurrency(metrics.totalValue, privacyMode)}
                     </span>
                     <span
-                      className={`text-xs font-bold ${
-                        metrics.totalPnl >= 0 ? 'text-rose-400' : 'text-emerald-400'
+                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
+                        metrics.totalPnl >= 0
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-emerald-500/15 text-emerald-300'
                       }`}
                     >
                       {metrics.totalPnlPct >= 0 ? '+' : ''}
@@ -431,30 +442,32 @@ export default function App() {
 
                 <div className="text-right font-num">
                   <div className="text-[10px] text-slate-400">AI 鏈集中 / Beta</div>
-                  <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                  <div className="mt-1 flex items-center justify-end gap-1.5">
                     <span
-                      className={`rounded-md px-1.5 py-0.5 text-xs font-extrabold ${
+                      className={`rounded-lg px-2 py-0.5 text-xs font-black ${
                         metrics.aiChainPct >= 65
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/35'
+                          : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/35'
                       }`}
                     >
                       {metrics.aiChainPct}%
                     </span>
-                    <span className="text-xs font-bold text-amber-300">{metrics.weightedBeta}x</span>
+                    <span className="rounded-lg bg-amber-500/15 px-1.5 py-0.5 text-xs font-extrabold text-amber-300">
+                      {metrics.weightedBeta}x
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* 承諾層 AI 體質微標籤 */}
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[10.5px]">
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-[10.5px]">
                 <span className="truncate text-slate-300">
                   <strong className="text-amber-300">AI 畫像：</strong>
                   {metrics.personaTitle}（{metrics.aboveWhalePct}% 部位高於法人成本）
                 </span>
                 <button
                   onClick={() => setShareOpen(true)}
-                  className="shrink-0 font-bold text-indigo-300 hover:text-indigo-200 cursor-pointer"
+                  className="shrink-0 rounded-lg bg-indigo-500/15 px-2 py-0.5 font-bold text-indigo-300 hover:bg-indigo-500/25 cursor-pointer"
                 >
                   分享卡 →
                 </button>
@@ -464,45 +477,115 @@ export default function App() {
             {/* ================= TAB 1：聰明錢蜂巢雷達（第一屏唯一主角） ================= */}
             {activeTab === 'radar' && (
               <>
-                {/* 盤後 1 秒確認卡（Fable 評選最強殺手洞見：解決持續更新飛輪！） */}
+                {/* 盤後 1 秒確認卡（滑桿直覺加減碼＋即時預覽新佔比，徹底解決原本只有 ±1 張操作麻煩！） */}
                 {!checkInDone ? (
-                  <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/12 via-[#111930] to-[#111930] px-3.5 py-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2">
-                        <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                        <div className="text-[11px] leading-snug text-slate-200">
-                          <span className="font-bold text-amber-300">盤後 1 秒確認卡：</span>
-                          今天 <strong>3231 緯創</strong> 爆量拉抬且隔日沖佔 64%，你有動部位嗎？
+                  (() => {
+                    const wistron = metrics.holdings.find((x) => x.code === '3231');
+                    const curLots = wistron?.lots ?? 3;
+                    const price = wistron?.price ?? 120;
+                    const minDelta = -Math.round(curLots);
+                    const maxDelta = 5;
+                    const previewLots = Math.max(0, Number((curLots + checkInDelta).toFixed(1)));
+                    const previewVal = previewLots * 1000 * price;
+                    const previewTotal = Math.max(1, metrics.totalValue + checkInDelta * 1000 * price);
+                    const previewWeight = Math.round((previewVal / previewTotal) * 100);
+
+                    return (
+                      <div className="glass-card rounded-3xl border border-amber-400/30 bg-gradient-to-br from-amber-500/12 via-[#111932] to-[#0c1222] p-3.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2">
+                            <div className="mt-0.5 rounded-xl bg-amber-400/20 p-1.5 text-amber-300">
+                              <BellRing className="h-3.5 w-3.5" />
+                            </div>
+                            <div className="text-[11px] leading-snug text-slate-200">
+                              <span className="font-extrabold text-amber-300">盤後 1 秒確認卡</span>
+                              <div className="mt-0.5 text-slate-300">
+                                今日 <strong className="text-white">3231 緯創</strong> 隔日沖佔 64%，滑一下同步張數：
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-lg px-2 py-0.5 font-num text-[11px] font-black ${
+                              checkInDelta > 0
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : checkInDelta < 0
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-white/8 text-slate-300'
+                            }`}
+                          >
+                            {checkInDelta === 0
+                              ? '未異動'
+                              : previewLots === 0
+                              ? '全數出清'
+                              : `${checkInDelta > 0 ? '+' : ''}${checkInDelta} 張`}
+                          </span>
+                        </div>
+
+                        {/* 直覺加減張數滑桿 */}
+                        <div className="mt-3 px-0.5">
+                          <input
+                            type="range"
+                            min={minDelta}
+                            max={maxDelta}
+                            step={1}
+                            value={checkInDelta}
+                            onChange={(e) => setCheckInDelta(Number(e.target.value))}
+                            className="fintech-slider w-full cursor-pointer"
+                            aria-label="今日緯創異動張數滑桿"
+                          />
+                          <div className="mt-1 flex justify-between font-num text-[9.5px] text-slate-400">
+                            <span>出清 ({minDelta}張)</span>
+                            <span>0（沒動）</span>
+                            <span>加碼 +{maxDelta}張</span>
+                          </div>
+                        </div>
+
+                        {/* 即時預覽 ＋ 1 鍵確認列 */}
+                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/8 pt-2.5">
+                          <div className="font-num text-[10.5px] text-slate-300">
+                            調整後：<strong className="text-white">{previewLots} 張</strong>
+                            <span className="ml-1.5 text-amber-300">(佔比 {previewWeight}%)</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {checkInDelta !== 0 && (
+                              <button
+                                onClick={() => setCheckInDelta(0)}
+                                className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-[10.5px] font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+                              >
+                                歸零
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleConfirmCheckIn(checkInDelta)}
+                              className={`rounded-xl px-3 py-1.5 text-[11px] font-extrabold transition active:scale-95 cursor-pointer ${
+                                checkInDelta === 0
+                                  ? 'border border-white/15 bg-white/10 text-white hover:bg-white/15'
+                                  : 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/25 hover:brightness-110'
+                              }`}
+                            >
+                              {checkInDelta === 0
+                                ? '確認沒動'
+                                : previewLots === 0
+                                ? '確認出清'
+                                : `確認同步 (${checkInDelta > 0 ? `+${checkInDelta}` : checkInDelta}張)`}
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px] font-bold">
-                      <button
-                        onClick={() => handleCheckIn('none')}
-                        className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-slate-300 hover:bg-slate-800 cursor-pointer"
-                      >
-                        沒動
-                      </button>
-                      <button
-                        onClick={() => handleCheckIn('add')}
-                        className="rounded-lg border border-rose-500/40 bg-rose-500/15 py-1.5 text-rose-200 hover:bg-rose-500/25 cursor-pointer"
-                      >
-                        加碼 +1 張
-                      </button>
-                      <button
-                        onClick={() => handleCheckIn('trim')}
-                        className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-1.5 text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
-                      >
-                        減碼 -1 張
-                      </button>
-                    </div>
-                  </div>
+                    );
+                  })()
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-950/25 px-3.5 py-2.5 text-[11px] text-emerald-200">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       {checkInDone}
                     </span>
+                    <button
+                      onClick={() => setCheckInDone(null)}
+                      className="shrink-0 font-bold text-emerald-300/90 hover:text-white cursor-pointer"
+                    >
+                      再調整
+                    </button>
                   </div>
                 )}
 
@@ -781,9 +864,9 @@ export default function App() {
                       step={1}
                       value={marketShockPct}
                       onChange={(e) => setMarketShockPct(Number(e.target.value))}
-                      className="h-2 w-full cursor-pointer accent-amber-400"
+                      className="fintech-slider w-full cursor-pointer"
                     />
-                    <div className="mt-1 flex justify-between font-num text-[10px] text-slate-500">
+                    <div className="mt-1.5 flex justify-between font-num text-[10px] text-slate-500">
                       <span>急跌 -10%</span>
                       <span>回檔 -5%</span>
                       <span>0%</span>
@@ -1027,18 +1110,21 @@ export default function App() {
           </main>
         )}
 
-        {/* 手機底部 3-Tab 導覽列（僅實驗組 B 顯示） */}
+        {/* 手機底部高質感玻璃 3-Tab 導覽列（僅實驗組 B 顯示） */}
         {experimentMode === 'B' && (
-          <nav className="sticky bottom-0 z-30 border-t border-slate-800/90 bg-[#0a1020]/95 px-2 py-2 backdrop-blur-md">
-            <div className="grid grid-cols-3 gap-1 text-[10.5px] font-bold">
+          <nav className="sticky bottom-0 z-30 border-t border-white/10 bg-[#070c18]/92 px-2.5 py-2 backdrop-blur-xl">
+            <div className="grid grid-cols-3 gap-1.5 text-[10.5px] font-bold">
               <button
                 onClick={() => setActiveTab('radar')}
-                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 transition cursor-pointer ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition cursor-pointer ${
                   activeTab === 'radar'
-                    ? 'bg-amber-500/15 text-amber-300'
+                    ? 'bg-gradient-to-b from-amber-500/20 to-amber-500/5 text-amber-300 ring-1 ring-amber-400/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
+                {activeTab === 'radar' && (
+                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-amber-400" />
+                )}
                 <div className="flex items-center gap-0.5">
                   {radarDimension === 'branch' ? (
                     <Crosshair className="h-4 w-4" />
@@ -1051,24 +1137,30 @@ export default function App() {
 
               <button
                 onClick={() => setActiveTab('stress')}
-                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 transition cursor-pointer ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition cursor-pointer ${
                   activeTab === 'stress'
-                    ? 'bg-sky-500/15 text-sky-300'
+                    ? 'bg-gradient-to-b from-sky-500/20 to-sky-500/5 text-sky-300 ring-1 ring-sky-400/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
+                {activeTab === 'stress' && (
+                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-sky-400" />
+                )}
                 <Activity className="h-4 w-4" />
                 <span>時事 × 壓測</span>
               </button>
 
               <button
                 onClick={() => setActiveTab('portfolio')}
-                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 transition cursor-pointer ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-2xl py-1.5 transition cursor-pointer ${
                   activeTab === 'portfolio'
-                    ? 'bg-indigo-500/15 text-indigo-300'
+                    ? 'bg-gradient-to-b from-indigo-500/20 to-indigo-500/5 text-indigo-300 ring-1 ring-indigo-400/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
+                {activeTab === 'portfolio' && (
+                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-indigo-400" />
+                )}
                 <Sparkles className="h-4 w-4" />
                 <span>部位與 Pitch</span>
               </button>
